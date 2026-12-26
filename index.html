@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Take10 -Live Poker™ | Live Video Texas Hold'em &amp; Blackjack Lounge</title>
-  <script src="https://jsdelivr.net"></script>
   <style>
     :root {
       --bg-deep: #060913;
@@ -503,8 +502,19 @@
     let myCoins = Number(localStorage.getItem('take10_coins') || localStorage.getItem('t10p_coins') || 5000);
     let splashStep = 0;
 
+    function loadSupabaseAndConnect() {
+      if (window.supabase) {
+        initSharedWalletAndRealtime();
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
+      s.onload = () => initSharedWalletAndRealtime();
+      document.head.appendChild(s);
+    }
+
     async function initSharedWalletAndRealtime() {
-      if (!window.supabase || !SUPABASE_URL.includes('supabase.co')) return;
+      if (!window.supabase) return;
       supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
       if (myName && !myName.startsWith('Guest')) {
@@ -573,3 +583,507 @@
           const gain = ctx.createGain();
           osc.type = 'sawtooth';
           osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.18);
+          gain.gain.setValueAtTime(0.14, ctx.currentTime + i * 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.18);
+          osc.stop(ctx.currentTime + i * 0.18 + 0.28);
+        });
+      } catch (e) {}
+    }
+
+    function triggerPokerSplash(type, title, sub, desc, broadcast = true) {
+      document.getElementById('splash-emoji').textContent = type === 'bust' ? '💥🃏' : (type === 'royal' ? '👑♠️' : '🂡👑');
+      document.getElementById('splash-title').textContent = title;
+      document.getElementById('splash-sub').textContent = sub;
+      document.getElementById('splash-desc').textContent = desc;
+      document.getElementById('poker-splash-overlay').classList.add('open');
+      if (type === 'bust') playBustSound();
+      else playWinFanfare();
+      if (broadcast && roomChannel) {
+        roomChannel.send({ type: 'broadcast', event: 'poker_splash', payload: { type, title, sub, desc } });
+      }
+    }
+
+    function closePokerSplash() {
+      document.getElementById('poker-splash-overlay').classList.remove('open');
+    }
+
+    function previewPokerSplash() {
+      splashStep = (splashStep + 1) % 3;
+      if (splashStep === 1) {
+        triggerPokerSplash('bj', 'NATURAL BLACKJACK!', '3:2 INSTANT PAYOUT!', myName + ' hit 21 right off the shoe on Take10 -Live Poker™!');
+      } else if (splashStep === 2) {
+        triggerPokerSplash('bust', 'DEALER BUSTED!', 'EVERY STANDING SEAT WINS!', 'The House went over 21 — paying out the whole stage!');
+      } else {
+        triggerPokerSplash('royal', 'ROYAL FLUSH!', 'A-K-Q-J-10 OF SPADES!', myName + ' just pulled the ultimate Holdem monster hand!');
+      }
+    }
+
+    function setPlayerName() {
+      const next = prompt('Enter your Stage Name (matches your Take10 -Live™ profile):', myName);
+      if (next && next.trim()) {
+        myName = next.trim();
+        localStorage.setItem('take10_stage_name', myName);
+        localStorage.setItem('t10p_name', myName);
+        renderStage();
+        renderBjSeats();
+        renderHoldemSeats();
+        initSharedWalletAndRealtime();
+        logFeed('✨ Stage Name set to <strong>' + myName + '</strong>.', true);
+      }
+    }
+
+    function logFeed(html, highlight = false, broadcast = false) {
+      const log = document.getElementById('feed-log');
+      const div = document.createElement('div');
+      div.className = 'feed-item' + (highlight ? ' highlight' : '');
+      div.innerHTML = html;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+      if (broadcast && roomChannel) {
+        roomChannel.send({ type: 'broadcast', event: 'chat', payload: { senderId: myUserId, html } });
+      }
+    }
+
+    function sendChat(e) {
+      e.preventDefault();
+      const inp = document.getElementById('chat-input');
+      if (!inp.value.trim()) return;
+      logFeed('<strong>' + myName + ':</strong> ' + inp.value.trim(), false, true);
+      inp.value = '';
+    }
+
+    function switchCasinoGame(game) {
+      document.getElementById('tab-bj').classList.toggle('active', game === 'blackjack');
+      document.getElementById('tab-holdem').classList.toggle('active', game === 'holdem');
+      document.getElementById('view-blackjack').style.display = game === 'blackjack' ? 'block' : 'none';
+      document.getElementById('view-holdem').style.display = game === 'holdem' ? 'block' : 'none';
+    }
+
+    const stageSeats = new Array(
+      { role: 'VIP Host Throne', name: myName, icon: '👑' },
+      { role: 'Stage Seat 2', name: 'Open Cam', icon: '🎥' },
+      { role: 'Stage Seat 3', name: 'Open Cam', icon: '🎥' },
+      { role: 'Stage Seat 4', name: 'Open Cam', icon: '🎥' },
+      { role: 'Stage Seat 5', name: 'Open Cam', icon: '🎥' },
+      { role: 'Stage Seat 6', name: 'Open Cam', icon: '🎥' }
+    );
+
+    function renderStage() {
+      stageSeats.at(0).name = myName;
+      const grid = document.getElementById('stage-grid');
+      grid.innerHTML = stageSeats.map((s, idx) =>
+        '<div class="stage-seat ' + (idx === 0 ? 'host-throne' : '') + '">' +
+        '<div class="seat-tag">' + s.role + '</div>' +
+        '<div class="seat-avatar">' + s.icon + '</div>' +
+        '<div class="seat-name">' + s.name + '</div>' +
+        '</div>'
+      ).join('');
+    }
+
+    const SUITS = new Array('♠', '♥', '♦', '♣');
+    const RANKS = new Array(
+      { label: '2', bj: 2, pk: 2 }, { label: '3', bj: 3, pk: 3 }, { label: '4', bj: 4, pk: 4 },
+      { label: '5', bj: 5, pk: 5 }, { label: '6', bj: 6, pk: 6 }, { label: '7', bj: 7, pk: 7 },
+      { label: '8', bj: 8, pk: 8 }, { label: '9', bj: 9, pk: 9 }, { label: '10', bj: 10, pk: 10 },
+      { label: 'J', bj: 10, pk: 11 }, { label: 'Q', bj: 10, pk: 12 }, { label: 'K', bj: 10, pk: 13 },
+      { label: 'A', bj: 11, pk: 14 }
+    );
+
+    function buildDeck(decks = 1) {
+      const d = new Array();
+      for (let n = 0; n < decks; n++) {
+        for (const s of SUITS) {
+          for (const r of RANKS) d.push({ label: r.label, suit: s, bj: r.bj, pk: r.pk });
+        }
+      }
+      for (let i = d.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = d.at(i);
+        d.splice(i, 1, d.at(j));
+        d.splice(j, 1, tmp);
+      }
+      return d;
+    }
+
+    function renderCardHTML(c, hidden = false) {
+      if (hidden) return '<div class="playing-card back">♠️</div>';
+      const isRed = c.suit === '♥' || c.suit === '♦';
+    return '<div class="playing-card ' + (isRed ? 'red' : '') + '"><span>' + c.label + '</span><span>' + c.suit + '</span></div>';
+    }
+
+    let bjDeck = new Array(), dealerHand = new Array(), dealerHidden = true, bjPhase = 'WAITING', activeBoxIdx = -1;
+    const bjSeats = new Array(
+      { name: myName, isBot: false, isMe: true, bet: 250, hand: new Array(), done: false, status: 'Seated' },
+      null, null, null, null
+    );
+
+    function calcBjTotal(hand) {
+      let total = 0, aces = 0;
+      for (const c of hand) { total += c.bj; if (c.label === 'A') aces++; }
+      while (total > 21 && aces > 0) { total -= 10; aces--; }
+      return total;
+    }
+
+    function claimBjSeat(idx) {
+      if (bjPhase === 'PLAYING') return;
+      const cur = bjSeats.at(idx);
+      if (cur) {
+        if (cur.isMe || cur.isBot) { bjSeats.splice(idx, 1, null); renderBjSeats(); }
+        return;
+      }
+      bjSeats.splice(idx, 1, { name: myName, isBot: false, isMe: true, bet: 250, hand: new Array(), done: false, status: 'Seated' });
+      renderBjSeats();
+    }
+
+    function fillBlackjackBots() {
+      if (bjPhase === 'PLAYING') return;
+      const botNames = new Array('VegasAce', 'LadyLuck', 'HighRoller', 'PitBoss');
+      let b = 0;
+      for (let i = 0; i < 5; i++) {
+        if (!bjSeats.at(i)) {
+          bjSeats.splice(i, 1, { name: botNames.at(b++ % botNames.length) + ' (Bot)', isBot: true, isMe: false, bet: 250, hand: new Array(), done: false, status: 'Ready' });
+        }
+      }
+      logFeed('🤖 Bots filled the open Blackjack boxes!', true);
+      renderBjSeats();
+    }
+
+    function startBlackjackRound() {
+      if (bjSeats.filter(Boolean).length === 0) {
+        bjSeats.splice(0, 1, { name: myName, isBot: false, isMe: true, bet: 250, hand: new Array(), done: false, status: 'Seated' });
+      }
+      const betAmt = Number(document.getElementById('bj-bet-select').value || 250);
+      let totalAction = 0;
+      bjDeck = buildDeck(4);
+      dealerHand = new Array(bjDeck.pop(), bjDeck.pop());
+      dealerHidden = true;
+      bjPhase = 'PLAYING';
+
+      bjSeats.forEach(seat => {
+        if (!seat) return;
+        seat.bet = betAmt;
+        if (seat.isMe && myCoins >= betAmt) { myCoins -= betAmt; updateCoinUI(); }
+        totalAction += betAmt;
+        seat.hand = new Array(bjDeck.pop(), bjDeck.pop());
+        const tot = calcBjTotal(seat.hand);
+        seat.done = tot === 21;
+        seat.status = tot === 21 ? '🂡 BLACKJACK!' : 'Bet: ' + betAmt + ' 🪙';
+      });
+
+      document.getElementById('table-pot').textContent = totalAction.toLocaleString();
+      logFeed('🂡 Blackjack hand dealt! Action: <strong>' + totalAction.toLocaleString() + ' 🪙</strong>', true);
+      advanceBjTurn();
+    }
+
+    function advanceBjTurn() {
+      activeBoxIdx = bjSeats.findIndex(s => s && !s.done);
+      renderBjSeats();
+      renderDealer();
+
+      if (activeBoxIdx === -1) { resolveDealerAndPayouts(); return; }
+      const cur = bjSeats.at(activeBoxIdx);
+      document.getElementById('bj-status').textContent = 'Turn: ' + cur.name + ' (' + calcBjTotal(cur.hand) + ' pts)';
+
+      const isHumanTurn = cur.isMe && !cur.isBot;
+      document.getElementById('btn-bj-hit').disabled = !isHumanTurn;
+      document.getElementById('btn-bj-stand').disabled = !isHumanTurn;
+      document.getElementById('btn-bj-double').disabled = !(isHumanTurn && cur.hand.length === 2 && myCoins >= cur.bet);
+
+      if (cur.isBot) {
+        setTimeout(() => {
+          while (calcBjTotal(cur.hand) < 17) cur.hand.push(bjDeck.pop());
+          const t = calcBjTotal(cur.hand);
+          cur.done = true;
+          cur.status = t > 21 ? '💥 BUST' : 'Stand (' + t + ')';
+          advanceBjTurn();
+        }, 550);
+      }
+    }
+
+    function playerBjAction(act) {
+      if (bjPhase !== 'PLAYING' || activeBoxIdx === -1) return;
+      const cur = bjSeats.at(activeBoxIdx);
+      if (!cur || !cur.isMe) return;
+
+      if (act === 'DOUBLE') {
+        myCoins -= cur.bet; cur.bet *= 2; updateCoinUI();
+        cur.hand.push(bjDeck.pop());
+        const t = calcBjTotal(cur.hand);
+        cur.done = true;
+        cur.status = t > 21 ? '💥 BUST' : 'Doubled (' + t + ')';
+        advanceBjTurn();
+        return;
+      }
+      if (act === 'HIT') {
+        cur.hand.push(bjDeck.pop());
+        const t = calcBjTotal(cur.hand);
+        if (t >= 21) { cur.done = true; cur.status = t > 21 ? '💥 BUST' : '🔥 21!'; }
+        advanceBjTurn();
+      } else if (act === 'STAND') {
+        cur.done = true;
+        cur.status = 'Stand (' + calcBjTotal(cur.hand) + ')';
+        advanceBjTurn();
+      }
+    }
+
+    function resolveDealerAndPayouts() {
+      dealerHidden = false;
+      const anyAlive = bjSeats.some(s => s && calcBjTotal(s.hand) <= 21);
+      while (anyAlive && calcBjTotal(dealerHand) < 17) dealerHand.push(bjDeck.pop());
+      const dTot = calcBjTotal(dealerHand);
+      bjPhase = 'SETTLED';
+      document.getElementById('btn-bj-hit').disabled = true;
+      document.getElementById('btn-bj-stand').disabled = true;
+      document.getElementById('btn-bj-double').disabled = true;
+
+      let humanWonBj = false;
+      bjSeats.forEach(seat => {
+        if (!seat) return;
+        const pTot = calcBjTotal(seat.hand);
+        const isNat = pTot === 21 && seat.hand.length === 2;
+        if (pTot > 21) { seat.status = '💥 BUSTED'; }
+        else if (isNat && dTot !== 21) {
+          const pay = Math.floor(seat.bet * 2.5);
+          if (seat.isMe) { myCoins += pay; humanWonBj = true; }
+          seat.status = '🂡 WON +' + pay + ' 🪙';
+        } else if (dTot > 21 || pTot > dTot) {
+          const pay = seat.bet * 2;
+          if (seat.isMe) myCoins += pay;
+          seat.status = '🏆 WON +' + pay + ' 🪙';
+        } else if (pTot === dTot) {
+          if (seat.isMe) myCoins += seat.bet;
+          seat.status = '🤝 PUSH';
+        } else { seat.status = '❌ Dealer ' + dTot; }
+      });
+
+      updateCoinUI();
+      renderDealer();
+      renderBjSeats();
+      document.getElementById('bj-status').textContent = dTot > 21 ? '💥 Dealer Busted (' + dTot + ')! Click "Deal Hand" for next round.' : 'Dealer finished with ' + dTot + '. Click "Deal Hand"!';
+      logFeed('👑 Dealer finished with <strong>' + (dTot > 21 ? 'BUST (' + dTot + ')' : dTot) + '</strong>.', true);
+
+      if (humanWonBj) triggerPokerSplash('bj', 'NATURAL BLACKJACK!', '3:2 INSTANT PAYOUT!', myName + ' hit 21 off the deal!');
+      else if (dTot > 21 && anyAlive) triggerPokerSplash('bust', 'DEALER BUSTED!', 'HOUSE WENT OVER (' + dTot + ')!', 'All standing players win!');
+    }
+
+    function renderDealer() {
+      document.getElementById('dealer-score').textContent = !dealerHand.length ? 'Waiting for Deal' : (dealerHidden ? 'Showing ' + dealerHand.at(0).bj : 'Total: ' + calcBjTotal(dealerHand));
+      document.getElementById('dealer-cards').innerHTML = dealerHand.map((c, i) => renderCardHTML(c, dealerHidden && i === 1)).join('');
+    }
+
+    function renderBjSeats() {
+      if (bjSeats.at(0) && bjSeats.at(0).isMe) bjSeats.at(0).name = myName;
+      document.getElementById('bj-seats-grid').innerHTML = bjSeats.map((seat, idx) => {
+        if (!seat) {
+          return '<div class="game-box"><div class="box-header">Seat ' + (idx + 1) + '</div><div style="padding:16px 0;"><button type="button" class="btn btn-dark" onclick="claimBjSeat(' + idx + ')">+ Sit Here</button></div><div class="score-pill">Open Box</div></div>';
+        }
+        const tot = seat.hand.length ? calcBjTotal(seat.hand) : 0;
+        return '<div class="game-box ' + (idx === activeBoxIdx && bjPhase === 'PLAYING' ? 'active-turn' : '') + '"><div class="box-header">' + seat.name + '</div><div class="card-row">' + seat.hand.map(c => renderCardHTML(c)).join('') + '</div><div class="score-pill">' + (seat.hand.length ? tot + ' pts • ' : '') + seat.status + '</div></div>';
+      }).join('');
+    }
+
+    let pkDeck = new Array(), pkBoard = new Array(), pkStreet = 'WAITING', pkPot = 0, pkTurnIdx = -1;
+    const pkSeats = new Array(
+      { name: myName, isBot: false, isMe: true, hand: new Array(), folded: false, bet: 0, status: 'Seated' },
+      null, null, null, null, null
+    );
+
+    function claimHoldemSeat(idx) {
+      if (pkStreet !== 'WAITING' && pkStreet !== 'SHOWDOWN') return;
+      const cur = pkSeats.at(idx);
+      if (cur) {
+        if (cur.isMe || cur.isBot) { pkSeats.splice(idx, 1, null); renderHoldemSeats(); }
+        return;
+      }
+      pkSeats.splice(idx, 1, { name: myName, isBot: false, isMe: true, hand: new Array(), folded: false, bet: 0, status: 'Seated' });
+      renderHoldemSeats();
+    }
+
+    function fillHoldemBots() {
+      const names = new Array('TexasDolly', 'RiverRat', 'AceMagnet', 'PocketRockets', 'AllInAloe');
+      let b = 0;
+      for (let i = 0; i < 6; i++) {
+        if (!pkSeats.at(i)) {
+          pkSeats.splice(i, 1, { name: names.at(b++ % names.length) + ' (Bot)', isBot: true, isMe: false, hand: new Array(), folded: false, bet: 0, status: 'Ready' });
+        }
+      }
+      logFeed('🤖 Bots filled the open Holdem seats!', true);
+      renderHoldemSeats();
+    }
+
+    function startHoldemHand() {
+      if (pkSeats.filter(Boolean).length < 2) fillHoldemBots();
+      pkDeck = buildDeck(1);
+      pkBoard = new Array();
+      pkStreet = 'PRE-FLOP';
+      pkPot = 0;
+
+      pkSeats.forEach((s, idx) => {
+        if (!s) return;
+        s.hand = new Array(pkDeck.pop(), pkDeck.pop());
+        s.folded = false;
+        const blind = idx === 0 ? 50 : (idx === 1 ? 100 : 0);
+        s.bet = blind;
+        pkPot += blind;
+        if (s.isMe && blind > 0 && myCoins >= blind) { myCoins -= blind; updateCoinUI(); }
+        s.status = blind ? 'Blind ' + blind + ' 🪙' : 'In Hand';
+      });
+
+      document.getElementById('table-pot').textContent = pkPot.toLocaleString();
+      document.getElementById('holdem-street').textContent = 'PRE-FLOP';
+      logFeed('🃏 New Texas Holdem hand dealt! Pot: <strong>' + pkPot + ' 🪙</strong>', true);
+      pkTurnIdx = pkSeats.findIndex(s => s && !s.folded);
+      stepHoldemTurn();
+    }
+
+    function stepHoldemTurn() {
+      renderHoldemBoard();
+      renderHoldemSeats();
+      const activePlayers = pkSeats.filter(s => s && !s.folded);
+      if (activePlayers.length === 1) { finishHoldemShowdown(); return; }
+
+      while (pkTurnIdx < 6 && (!pkSeats.at(pkTurnIdx) || pkSeats.at(pkTurnIdx).folded)) pkTurnIdx++;
+      if (pkTurnIdx >= 6) {
+        advanceHoldemStreet();
+        return;
+      }
+
+      const cur = pkSeats.at(pkTurnIdx);
+      document.getElementById('holdem-status').textContent = pkStreet + ' • Action on ' + cur.name + ' (Pot: ' + pkPot + ' 🪙)';
+      const isHuman = cur.isMe && !cur.isBot;
+      document.getElementById('btn-pk-fold').disabled = !isHuman;
+      document.getElementById('btn-pk-call').disabled = !isHuman;
+      document.getElementById('btn-pk-raise').disabled = !(isHuman && myCoins >= 200);
+
+      if (cur.isBot) {
+        setTimeout(() => {
+          const callAmt = 100;
+          cur.bet += callAmt;
+          pkPot += callAmt;
+          cur.status = 'Called 100 🪙';
+          document.getElementById('table-pot').textContent = pkPot.toLocaleString();
+          pkTurnIdx++;
+          stepHoldemTurn();
+        }, 500);
+      }
+    }
+
+    function playerHoldemAction(act) {
+      const cur = pkSeats.at(pkTurnIdx);
+      if (!cur || !cur.isMe) return;
+      if (act === 'FOLD') {
+        cur.folded = true;
+        cur.status = '❌ Folded';
+      } else if (act === 'CALL') {
+        const add = 100;
+        if (myCoins >= add) { myCoins -= add; updateCoinUI(); }
+        pkPot += add;
+        cur.status = '✅ Called 100 🪙';
+      } else if (act === 'RAISE') {
+        const add = 200;
+        myCoins -= add; updateCoinUI();
+        pkPot += add;
+        cur.status = '🚀 Raised +200 🪙';
+        logFeed('🚀 <strong>' + myName + '</strong> raised +200 🪙! Pot is now <strong>' + pkPot + ' 🪙</strong>', true);
+      }
+      document.getElementById('table-pot').textContent = pkPot.toLocaleString();
+      pkTurnIdx++;
+      stepHoldemTurn();
+    }
+
+    function advanceHoldemStreet() {
+      if (pkStreet === 'PRE-FLOP') {
+        pkStreet = 'FLOP';
+        pkBoard.push(pkDeck.pop(), pkDeck.pop(), pkDeck.pop());
+      } else if (pkStreet === 'FLOP') {
+        pkStreet = 'TURN';
+        pkBoard.push(pkDeck.pop());
+      } else if (pkStreet === 'TURN') {
+        pkStreet = 'RIVER';
+        pkBoard.push(pkDeck.pop());
+      } else {
+        finishHoldemShowdown();
+        return;
+      }
+      document.getElementById('holdem-street').textContent = pkStreet;
+      pkTurnIdx = pkSeats.findIndex(s => s && !s.folded);
+      stepHoldemTurn();
+    }
+
+    function score7Cards(cards) {
+      const sorted = cards.slice().sort((a, b) => b.pk - a.pk);
+      const counts = {};
+      sorted.forEach(c => counts[c.pk] = (counts[c.pk] || 0) + 1);
+      const groups = Object.entries(counts).map(([v, cnt]) => ({ v: Number(v), cnt })).sort((a, b) => b.cnt - a.cnt || b.v - a.v);
+      const suitCounts = {};
+      sorted.forEach(c => suitCounts[c.suit] = (suitCounts[c.suit] || 0) + 1);
+      const isFlush = Object.values(suitCounts).some(c => c >= 5);
+      const g0 = groups.at(0);
+      const g1 = groups.at(1);
+      if (g0 && g0.cnt === 4) return { rank: 7, label: 'Four of a Kind', tie: g0.v };
+      if (g0 && g0.cnt === 3 && g1 && g1.cnt >= 2) return { rank: 6, label: 'Full House', tie: g0.v };
+      if (isFlush) return { rank: 5, label: 'Flush', tie: sorted.at(0).pk };
+      if (g0 && g0.cnt === 3) return { rank: 3, label: 'Three of a Kind', tie: g0.v };
+      if (g0 && g0.cnt === 2 && g1 && g1.cnt === 2) return { rank: 2, label: 'Two Pair', tie: g0.v };
+      if (g0 && g0.cnt === 2) return { rank: 1, label: 'One Pair', tie: g0.v };
+      return { rank: 0, label: 'High Card', tie: sorted.at(0).pk };
+    }
+
+    function finishHoldemShowdown() {
+      pkStreet = 'SHOWDOWN';
+      document.getElementById('holdem-street').textContent = 'SHOWDOWN';
+      document.getElementById('btn-pk-fold').disabled = true;
+      document.getElementById('btn-pk-call').disabled = true;
+      document.getElementById('btn-pk-raise').disabled = true;
+
+      const contenders = pkSeats.filter(s => s && !s.folded);
+      let winner = contenders.at(0), best = { rank: -1, tie: -1, label: 'Winner' };
+      contenders.forEach(s => {
+        const ev = score7Cards(s.hand.concat(pkBoard));
+        s.status = ev.label;
+        if (ev.rank > best.rank || (ev.rank === best.rank && ev.tie > best.tie)) {
+          best = ev;
+          winner = s;
+        }
+      });
+
+      if (winner) {
+        winner.status = '🏆 ' + best.label + ' (+' + pkPot + ' 🪙)';
+        if (winner.isMe) { myCoins += pkPot; updateCoinUI(); }
+        document.getElementById('holdem-status').textContent = '🏆 ' + winner.name + ' wins ' + pkPot.toLocaleString() + ' 🪙 with ' + best.label + '!';
+        logFeed('🏆 <strong>' + winner.name + '</strong> won the <strong>' + pkPot.toLocaleString() + ' 🪙</strong> pot with <strong>' + best.label + '</strong>!', true);
+        if (winner.isMe) {
+          triggerPokerSplash('royal', 'HOLDEM POT WINNER!', best.label.toUpperCase() + '!', myName + ' scooped ' + pkPot.toLocaleString() + ' Coins!');
+        }
+      }
+      renderHoldemBoard();
+      renderHoldemSeats();
+    }
+
+    function renderHoldemBoard() {
+      document.getElementById('holdem-board').innerHTML = pkBoard.map(c => renderCardHTML(c)).join('');
+    }
+
+    function renderHoldemSeats() {
+      if (pkSeats.at(0) && pkSeats.at(0).isMe) pkSeats.at(0).name = myName;
+      document.getElementById('holdem-seats-grid').innerHTML = pkSeats.map((s, idx) => {
+        if (!s) {
+          return '<div class="game-box"><div class="box-header">Poker Seat ' + (idx + 1) + '</div><div style="padding:14px 0;"><button type="button" class="btn btn-dark" onclick="claimHoldemSeat(' + idx + ')">+ Sit Here</button></div><div class="score-pill">Open Seat</div></div>';
+        }
+        const hideCards = s.isBot && pkStreet !== 'SHOWDOWN' && !s.folded;
+        return '<div class="game-box ' + (idx === pkTurnIdx && pkStreet !== 'WAITING' && pkStreet !== 'SHOWDOWN' ? 'active-turn' : '') + '"><div class="box-header">' + s.name + '</div><div class="card-row">' + s.hand.map(c => renderCardHTML(c, hideCards)).join('') + '</div><div class="score-pill">' + s.status + '</div></div>';
+      }).join('');
+    }
+
+    updateCoinUI(false);
+    renderStage();
+    renderBjSeats();
+    renderHoldemSeats();
+    loadSupabaseAndConnect();
+    logFeed('👑 Welcome to <strong>Take10 -Live Poker™</strong>! Play Blackjack or Texas Holdem with your unified Take10 Coin wallet.', true);
+  </script>
+</body>
+</html>
