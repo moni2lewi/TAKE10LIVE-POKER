@@ -52,7 +52,7 @@
       justify-content: space-between;
       gap: 10px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .brand-logo {
       font-size: 1.35rem;
       font-weight: 950;
@@ -65,6 +65,15 @@
       border: 1px solid var(--gold);
       color: var(--gold-light);
       font-size: 0.75rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .sync-pill {
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid var(--emerald);
+      color: #6ee7b7;
+      font-size: 0.74rem;
       font-weight: 800;
       padding: 3px 10px;
       border-radius: 999px;
@@ -302,7 +311,7 @@
       flex-direction: column;
       gap: 6px;
       font-size: 0.8rem;
-    } 
+    }
     .feed-item {
       background: rgba(15, 23, 42, 0.9);
       border: 1px solid rgba(51, 65, 85, 0.65);
@@ -333,6 +342,7 @@
     .splash-overlay {
       position: fixed;
       inset: 0;
+
       background: rgba(3, 6, 14, 0.86);
       backdrop-filter: blur(6px);
       display: none;
@@ -342,4 +352,198 @@
       padding: 20px;
     }
     .splash-overlay.open { display: flex; }
-    .splash-card 
+    .splash-card {
+      background: radial-gradient(circle at top, #1e1b4b, #090d16);
+      border: 3px solid var(--gold);
+      border-radius: 22px;
+      padding: 34px 28px;
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 0 50px rgba(245, 158, 11, 0.55);
+      animation: popIn 0.25s ease-out;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.84); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .splash-emoji { font-size: 3.4rem; margin-bottom: 8px; }
+    .splash-title { font-size: 2.1rem; font-weight: 950; color: var(--gold-light); margin-bottom: 6px; }
+    .splash-sub { font-size: 0.95rem; font-weight: 800; color: #6ee7b7; margin-bottom: 12px; text-transform: uppercase; }
+    .splash-desc { font-size: 0.92rem; color: #cbd5e1; line-height: 1.5; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+
+  <div class="ticker-wrap">
+    <div class="ticker-track">
+      🔥 WELCOME TO TAKE10 -LIVE POKER™ • MULTIPLAYER BLACKJACK &amp; NO-LIMIT TEXAS HOLD'EM • UNIFIED COIN WALLET WITH TAKE10 -LIVE™ SPADES • GRAND OPENING COIN RATES ACTIVE THROUGH JAN 1, 2027 • © 2026 MY1STCALL LLC 🔥
+    </div>
+  </div>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">🃏 Take10 -Live Poker™</div>
+      <span class="room-pill" id="room-badge">ROOM: VIP1</span>
+      <span class="sync-pill" id="sync-badge">● Shared Wallet Ready</span>
+    </div>
+    <div class="top-controls">
+      <div class="coin-badge">🪙 <span id="coin-balance">5,000</span> Coins</div>
+      <button type="button" class="btn btn-dark" onclick="setPlayerName()">✏️ Stage Name</button>
+      <button type="button" class="btn btn-gold" onclick="previewPokerSplash()">🎉 Test Splash</button>
+      <a href="https://vercel.app" target="_blank" rel="noopener" class="btn btn-emerald">♠️ Switch to Spades &amp; Tonk</a>
+    </div>
+  </header>
+
+  <div class="lounge-layout">
+    <div>
+      <div class="jackpot-bar">
+        <div class="pot-display">💰 Live Table Action: <span id="table-pot">0</span> 🪙</div>
+        <div class="game-tabs">
+          <button type="button" id="tab-bj" class="tab-btn active" onclick="switchCasinoGame('blackjack')">🂡 Multiplayer Blackjack (1–5)</button>
+          <button type="button" id="tab-holdem" class="tab-btn" onclick="switchCasinoGame('holdem')">🃏 Texas Hold'em (2–6)</button>
+        </div>
+      </div>
+
+      <div class="stage-grid" id="stage-grid"></div>
+
+      <section id="view-blackjack" class="casino-table">
+        <div class="table-header">
+          <div class="table-title">🂡 Take10 Pit: Multiplayer Blackjack (Dealer Stands on All 17s • 3:2 Blackjack)</div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <select id="bj-bet-select" style="background:#0f172a; border:1px solid #475569; color:#fde68a; border-radius:6px; padding:5px 8px; font-size:0.78rem; font-weight:800;">
+              <option value="100">Bet 100 🪙</option>
+              <option value="250" selected>Bet 250 🪙</option>
+              <option value="500">Bet 500 🪙</option>
+              <option value="1500">VIP 1,500 🪙</option>
+            </select>
+            <button type="button" class="btn btn-dark" onclick="fillBlackjackBots()">🤖 Fill Bots</button>
+            <button type="button" class="btn btn-gold" onclick="startBlackjackRound()">🃏 Deal Hand</button>
+          </div>
+        </div>
+
+        <div class="dealer-zone">
+          <div class="dealer-label">👑 House Dealer • <span id="dealer-score">Waiting for Deal</span></div>
+          <div class="card-row" id="dealer-cards"></div>
+        </div>
+
+        <div class="seats-grid-5" id="bj-seats-grid"></div>
+
+        <div class="action-bar">
+          <div class="status-text" id="bj-status">Claim a seat (Seat 1–5) and click "Deal Hand"!</div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="btn-bj-hit" class="btn btn-emerald" onclick="playerBjAction('HIT')" disabled>➕ Hit</button>
+            <button type="button" id="btn-bj-stand" class="btn btn-crimson" onclick="playerBjAction('STAND')" disabled>✋ Stand</button>
+            <button type="button" id="btn-bj-double" class="btn btn-gold" onclick="playerBjAction('DOUBLE')" disabled>⚡ Double Down</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-holdem" class="casino-table" style="display:none;">
+        <div class="table-header">
+          <div class="table-title">🃏 No-Limit Texas Hold'em • Blinds 50 / 100 🪙</div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-dark" onclick="fillHoldemBots()">🤖 Fill Table Bots</button>
+            <button type="button" class="btn btn-gold" onclick="startHoldemHand()">🔥 Deal Hold'em Hand</button>
+          </div>
+        </div>
+
+        <div class="dealer-zone">
+          <div class="dealer-label">Community Board • <span id="holdem-street">PRE-FLOP</span></div>
+          <div class="card-row" id="holdem-board"></div>
+        </div>
+
+        <div class="seats-grid-6" id="holdem-seats-grid"></div>
+
+        <div class="action-bar">
+          <div class="status-text" id="holdem-status">Sit at any seat (1–6) and click "Deal Hold'em Hand"!</div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="btn-pk-fold" class="btn btn-crimson" onclick="playerHoldemAction('FOLD')" disabled>❌ Fold</button>
+            <button type="button" id="btn-pk-call" class="btn btn-emerald" onclick="playerHoldemAction('CALL')" disabled>✅ Check / Call</button>
+            <button type="button" id="btn-pk-raise" class="btn btn-gold" onclick="playerHoldemAction('RAISE')" disabled>🚀 Raise +200 🪙</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="sidebar">
+      <div class="feed-header">💬 Live Casino Lounge Feed</div>
+      <div class="feed-log" id="feed-log"></div>
+      <form class="chat-form" onsubmit="sendChat(event)">
+        <input id="chat-input" type="text" placeholder="Talk your talk at the table..." autocomplete="off" />
+        <button type="submit" class="btn btn-gold">Send</button>
+      </form>
+    </aside>
+  </div>
+
+  <div id="poker-splash-overlay" class="splash-overlay">
+    <div class="splash-card">
+      <div class="splash-emoji" id="splash-emoji">🂡👑</div>
+      <div class="splash-title" id="splash-title">NATURAL BLACKJACK!</div>
+      <div class="splash-sub" id="splash-sub">3:2 INSTANT PAYOUT!</div>
+      <div class="splash-desc" id="splash-desc">21 on the deal!</div>
+      <button type="button" class="btn btn-gold" style="padding:11px 28px; font-size:0.95rem;" onclick="closePokerSplash()">Continue Lounge ▶</button>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://objospoagpzrvivscqlu.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_MYKUhACT95_7Key02FQBLA_G_tL3lEu';
+    let supabaseClient = null;
+    let roomChannel = null;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const ROOM_CODE = (urlParams.get('room') || 'VIP1').toUpperCase();
+    document.getElementById('room-badge').textContent = 'ROOM: ' + ROOM_CODE;
+
+    let myUserId = sessionStorage.getItem('t10p_uid') || ('u_' + Math.random().toString(36).slice(2, 10));
+    sessionStorage.setItem('t10p_uid', myUserId);
+
+    let myName = localStorage.getItem('take10_stage_name') || localStorage.getItem('t10p_name') || 'MoHLuv';
+    let myCoins = Number(localStorage.getItem('take10_coins') || localStorage.getItem('t10p_coins') || 5000);
+    let splashStep = 0;
+
+    async function initSharedWalletAndRealtime() {
+      if (!window.supabase || !SUPABASE_URL.includes('supabase.co')) return;
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+      if (myName && !myName.startsWith('Guest')) {
+        const { data } = await supabaseClient.from('profiles').select('coins').eq('stage_name', myName).maybeSingle();
+        if (data && typeof data.coins === 'number') {
+          myCoins = data.coins;
+          updateCoinUI(false);
+          document.getElementById('sync-badge').textContent = '● Shared Wallet Synced';
+        }
+      }
+
+      roomChannel = supabaseClient.channel('take10_poker_' + ROOM_CODE, { config: { presence: { key: myUserId } } });
+      roomChannel
+        .on('broadcast', { event: 'chat' }, ({ payload }) => {
+          if (payload && payload.senderId !== myUserId) logFeed(payload.html, false);
+        })
+        .on('broadcast', { event: 'poker_splash' }, ({ payload }) => {
+          if (payload) triggerPokerSplash(payload.type, payload.title, payload.sub, payload.desc, false);
+        })
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') {
+            await roomChannel.track({ id: myUserId, name: myName, joinedAt: Date.now() });
+          }
+        });
+    }
+
+    async function syncCoinsToSupabase() {
+      if (!supabaseClient || !myName || myName.startsWith('Guest')) return;
+      await supabaseClient.from('profiles').upsert({ stage_name: myName, coins: myCoins }, { onConflict: 'stage_name' });
+    }
+
+    function updateCoinUI(pushRemote = true) {
+      localStorage.setItem('take10_coins', String(myCoins));
+      localStorage.setItem('t10p_coins', String(myCoins));
+      document.getElementById('coin-balance').textContent = myCoins.toLocaleString();
+      if (pushRemote) syncCoinsToSupabase();
+    }
+
+    function playWinFanfare() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
