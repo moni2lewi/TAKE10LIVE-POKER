@@ -439,7 +439,7 @@
         </div>
       </section>
 
-      <section id="view-holdem" class="casino-table" style="display:none;">
+      <section id="view-holdem" class="casino-table holdem-felt" style="display:none;">
         <div class="table-header">
           <div class="table-title">🃏 No-Limit Texas Hold'em • Blinds 50 / 100 🪙</div>
           <div style="display:flex; gap:6px; align-items:center;">
@@ -547,3 +547,29 @@
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         if (ctx.state === 'suspended') ctx.resume();
+        const notes = new Array(523.25, 659.25, 783.99, 1046.50);
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.13);
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.13);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.13 + (i === 3 ? 0.5 : 0.16));
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.13);
+          osc.stop(ctx.currentTime + i * 0.13 + (i === 3 ? 0.55 : 0.18));
+        });
+      } catch (e) {}
+    }
+
+    function playBustSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+        const notes = new Array(311.13, 277.18, 220.00);
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.18);
