@@ -387,7 +387,9 @@
       <span class="sync-pill" id="sync-badge">● Shared Wallet Ready</span>
     </div>
     <div class="top-controls">
-      <div class="coin-badge">🪙 <span id="coin-balance">5,000</span> Coins</div>
+      <div class="coin-badge">🪙 <span id="coin-balance">5,000</span> Coins</div> 
+      <button type="button" class="btn btn-gold" onclick="openPokerCoinShop()">🪙 Get Coins</button>
+      <button type="button" class="btn btn-dark" onclick="reloadDemoCoins()">🔄 +5,000 Demo</button>
       <button type="button" class="btn btn-dark" onclick="setPlayerName()">✏️ Stage Name</button> 
        <button type="button" id="btn-pk-cam" class="btn btn-dark" onclick="togglePokerCam()">🎥 Cam Off</button>
       <button type="button" id="btn-pk-mic" class="btn btn-dark" onclick="togglePokerMic()">🎙️ Mic Off</button>
@@ -554,7 +556,36 @@
       document.getElementById('coin-balance').textContent = myCoins.toLocaleString();
       if (pushRemote) syncCoinsToSupabase();
     }
+     function reloadDemoCoins() {
+      myCoins += 5000;
+      updateCoinUI(true);
+      logFeed('🎁 <strong>' + myName + '</strong> reloaded <strong>+5,000 Demo Coins</strong>!', true);
+    }
 
+    function openPokerCoinShop() {
+      let modal = document.getElementById('poker-coin-shop-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'poker-coin-shop-modal';
+        modal.className = 'splash-overlay open';
+        modal.onclick = () => modal.classList.remove('open');
+        modal.innerHTML =
+          '<div class="splash-card" onclick="event.stopPropagation()" style="max-width:440px;">' +
+            '<div class="splash-emoji">🪙💎</div>' +
+            '<div class="splash-title" style="font-size:1.65rem;">Take10 Coin Vault</div>' +
+            '<div class="splash-sub">Unified Wallet • Works Across Spades &amp; Poker</div>' +
+            '<div class="splash-desc" style="margin-bottom:16px;">Buy Coin Packs in the main Take10 Cashier (auto-syncs here) or top up free Demo Coins for testing:</div>' +
+            '<div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">' +
+              '<a href="https://vercel.app" target="_blank" rel="noopener" class="btn btn-gold" style="justify-content:center; padding:12px; font-size:0.95rem;">💳 Open Stripe Coin Packs (Grand Opening Rates)</a>' +
+              '<button type="button" class="btn btn-emerald" style="justify-content:center; padding:11px; font-size:0.9rem;" onclick="reloadDemoCoins(); document.getElementById(\'poker-coin-shop-modal\').classList.remove(\'open\');">🎁 Instant +5,000 Free Demo Coins</button>' +
+            '</div>' +
+            '<button type="button" class="btn btn-dark" style="justify-content:center; width:100%;" onclick="document.getElementById(\'poker-coin-shop-modal\').classList.remove(\'open\');">Close</button>' +
+          '</div>';
+        document.body.appendChild(modal);
+      } else {
+        modal.classList.add('open');
+      }
+    }
     function playWinFanfare() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
