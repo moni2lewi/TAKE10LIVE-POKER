@@ -388,7 +388,9 @@
     </div>
     <div class="top-controls">
       <div class="coin-badge">🪙 <span id="coin-balance">5,000</span> Coins</div>
-      <button type="button" class="btn btn-dark" onclick="setPlayerName()">✏️ Stage Name</button>
+      <button type="button" class="btn btn-dark" onclick="setPlayerName()">✏️ Stage Name</button> 
+       <button type="button" id="btn-pk-cam" class="btn btn-dark" onclick="togglePokerCam()">🎥 Cam Off</button>
+      <button type="button" id="btn-pk-mic" class="btn btn-dark" onclick="togglePokerMic()">🎙️ Mic Off</button>
       <button type="button" class="btn btn-gold" onclick="previewPokerSplash()">🎉 Test Splash</button>
       <a href="https://vercel.app" target="_blank" rel="noopener" class="btn btn-emerald">♠️ Switch to Spades &amp; Tonk</a>
     </div>
@@ -662,25 +664,193 @@
       document.getElementById('view-holdem').style.display = game === 'holdem' ? 'block' : 'none';
     }
 
+    // ==========================================
+    // 3. LIVEKIT FACE-CAMS, VOICE & STAGE SEATS
+    // ==========================================
+    const LIVEKIT_URL = 'wss://take10live-gqkkpoxt.livekit.cloud';
+    let lkRoom = null;
+    let localMediaStream = null;
+    let camOn = false;
+    let micOn = false;
+    const remoteMediaStreams = {};
+
     const stageSeats = new Array(
-      { role: 'VIP Host Throne', name: myName, icon: '👑' },
-      { role: 'Stage Seat 2', name: 'Open Cam', icon: '🎥' },
-      { role: 'Stage Seat 3', name: 'Open Cam', icon: '🎥' },
-      { role: 'Stage Seat 4', name: 'Open Cam', icon: '🎥' },
-      { role: 'Stage Seat 5', name: 'Open Cam', icon: '🎥' },
-      { role: 'Stage Seat 6', name: 'Open Cam', icon: '🎥' }
+      { id: myUserId, role: 'VIP Host Throne', name: myName, icon: '👑' },
+      null, null, null, null, null
     );
 
+    function loadLivekitSdk() {
+      if (window.LivekitClient) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.' + 'jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js';
+        s.onload = () => resolve(true);
+        s.onerror = () => resolve(false);
+        document.head.appendChild(s);
+      });
+    }
+
+    async function ensureLivekitConnected() {
+      if (lkRoom && lkRoom.state === 'connected') return lkRoom;
+      const ok = await loadLivekitSdk();
+      if (!ok || !window.LivekitClient) return null;
+
+      try {
+        const res = await fetch(SUPABASE_URL + '/functions/v1/livekit-token', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
+          },
+          body: JSON.stringify({
+            roomName: 'POKER_' + ROOM_CODE,
+            participantName: myName,
+            participantId: myUserId
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.token) return null;
+
+        const room = new LivekitClient.Room({ adaptiveStream: true, dynacast: true });
+        const syncRemote = (participant) => {
+          if (!participant || participant.identity === myUserId) return;
+          const tracks = new Array();
+          participant.trackPublications.forEach((pub) => {
+            if (pub.track && pub.isSubscribed) tracks.push(pub.track.mediaStreamTrack);
+          });
+          if (tracks.length > 0) remoteMediaStreams[participant.identity] = new MediaStream(tracks);
+          else delete remoteMediaStreams[participant.identity];
+          renderStage();
+        };
+
+        room
+          .on(LivekitClient.RoomEvent.TrackSubscribed, (_, __, p) => syncRemote(p))
+          .on(LivekitClient.RoomEvent.TrackUnsubscribed, (_, __, p) => syncRemote(p))
+          .on(LivekitClient.RoomEvent.ParticipantDisconnected, (p) => {
+            if (p) delete remoteMediaStreams[p.identity];
+            renderStage();
+          });
+
+        await room.connect(LIVEKIT_URL, data.token);
+        lkRoom = room;
+        room.remoteParticipants.forEach((p) => syncRemote(p));
+        return lkRoom;
+      } catch (e) {
+        console.error('Poker LiveKit error:', e);
+        return null;
+      }
+    }
+
+    async function syncLocalMediaTracks() {
+      const room = await ensureLivekitConnected();
+      if (!camOn && !micOn) {
+        if (localMediaStream) {
+          localMediaStream.getTracks().forEach((t) => t.stop());
+          localMediaStream = null;
+        }
+        if (room) {
+          await room.localParticipant.setCameraEnabled(false);
+          await room.localParticipant.setMicrophoneEnabled(false);
+        }
+        renderStage();
+        return;
+      }
+      try {
+        if (!localMediaStream) {
+          localMediaStream = await navigator.mediaDevices.getUserMedia({ video: camOn, audio: micOn });
+        } else {
+          if (camOn && localMediaStream.getVideoTracks().length === 0) {
+            const v = await navigator.mediaDevices.getUserMedia({ video: true });
+            v.getVideoTracks().forEach((t) => localMediaStream.addTrack(t));
+          }
+          if (micOn && localMediaStream.getAudioTracks().length === 0) {
+            const a = await navigator.mediaDevices.getUserMedia({ audio: true });
+            a.getAudioTracks().forEach((t) => localMediaStream.addTrack(t));
+          }
+        }
+        localMediaStream.getVideoTracks().forEach((t) => (t.enabled = camOn));
+        localMediaStream.getAudioTracks().forEach((t) => (t.enabled = micOn));
+        if (room) {
+          await room.localParticipant.setCameraEnabled(camOn);
+          await room.localParticipant.setMicrophoneEnabled(micOn);
+        }
+      } catch (err) {
+        logFeed('⚠️ Camera/Mic permission denied by browser.', true);
+      }
+      renderStage();
+    }
+
+    async function togglePokerCam() {
+      camOn = !camOn;
+      const btn = document.getElementById('btn-pk-cam');
+      if (btn) {
+        btn.textContent = camOn ? '🎥 Cam ON' : '🎥 Cam Off';
+        btn.className = camOn ? 'btn btn-emerald' : 'btn btn-dark';
+      }
+      await syncLocalMediaTracks();
+    }
+
+    async function togglePokerMic() {
+      micOn = !micOn;
+      const btn = document.getElementById('btn-pk-mic');
+      if (btn) {
+        btn.textContent = micOn ? '🎙️ Mic ON' : '🎙️ Mic Off';
+        btn.className = micOn ? 'btn btn-emerald' : 'btn btn-dark';
+      }
+      await syncLocalMediaTracks();
+    }
+
+    function claimStageSeat(idx) {
+      if (idx === 0) return;
+      const cur = stageSeats.at(idx);
+      if (cur && cur.id === myUserId) {
+        stageSeats.splice(idx, 1, null);
+      } else if (!cur) {
+        for (let i = 1; i < stageSeats.length; i++) {
+          if (stageSeats.at(i) && stageSeats.at(i).id === myUserId) stageSeats.splice(i, 1, null);
+        }
+        stageSeats.splice(idx, 1, { id: myUserId, role: 'Stage Seat ' + (idx + 1), name: myName, icon: '🎥' });
+      }
+      if (roomChannel) {
+        roomChannel.send({ type: 'broadcast', event: 'poker_stage_sync', payload: { seats: stageSeats } });
+      }
+      renderStage();
+    }
+
     function renderStage() {
-      stageSeats.at(0).name = myName;
+      if (stageSeats.at(0)) {
+        stageSeats.at(0).id = myUserId;
+        stageSeats.at(0).name = myName;
+      }
       const grid = document.getElementById('stage-grid');
-      grid.innerHTML = stageSeats.map((s, idx) =>
-        '<div class="stage-seat ' + (idx === 0 ? 'host-throne' : '') + '">' +
-        '<div class="seat-tag">' + s.role + '</div>' +
-        '<div class="seat-avatar">' + s.icon + '</div>' +
-        '<div class="seat-name">' + s.name + '</div>' +
-        '</div>'
-      ).join('');
+      if (!grid) return;
+      grid.innerHTML = stageSeats.map((s, idx) => {
+        const label = idx === 0 ? 'VIP Host Throne' : 'Stage Seat ' + (idx + 1);
+        if (!s) {
+          return '<div class="stage-seat" onclick="claimStageSeat(' + idx + ')" style="cursor:pointer;">' +
+            '<div class="seat-tag">' + label + '</div>' +
+            '<div class="seat-avatar">🎥</div>' +
+            '<div class="seat-name" style="color:#94a3b8;">+ Take Cam Seat</div>' +
+          '</div>';
+        }
+        const isMe = s.id === myUserId;
+        const stream = isMe ? (camOn ? localMediaStream : null) : remoteMediaStreams[s.id];
+        const hasVideo = stream && stream.getVideoTracks().length > 0;
+        return '<div class="stage-seat ' + (idx === 0 ? 'host-throne' : '') + '" onclick="claimStageSeat(' + idx + ')" style="cursor:pointer; position:relative; overflow:hidden;">' +
+          '<div class="seat-tag">' + label + '</div>' +
+          (hasVideo
+            ? '<video autoplay playsinline ' + (isMe ? 'muted' : '') + ' data-stream-id="' + s.id + '" style="width:100%; height:54px; object-fit:cover; border-radius:8px; margin:2px 0; background:#000;"></video>'
+            : '<div class="seat-avatar">' + (idx === 0 ? '👑' : '🎙️') + '</div>') +
+          '<div class="seat-name">' + s.name + '</div>' +
+        '</div>';
+      }).join('');
+
+      grid.querySelectorAll('video[data-stream-id]').forEach((vid) => {
+        const sid = vid.getAttribute('data-stream-id');
+        const st = sid === myUserId ? localMediaStream : remoteMediaStreams[sid];
+        if (st && vid.srcObject !== st) vid.srcObject = st;
+      });
     }
 
     const SUITS = new Array('♠', '♥', '♦', '♣');
