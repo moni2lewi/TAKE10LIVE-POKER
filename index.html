@@ -383,7 +383,7 @@
   <header>
     <div class="brand">
       <div class="brand-logo">🃏 Take10 -Live Poker™</div>
-      <span class="room-pill" id="room-badge">ROOM: VIP1</span>
+      <button type="button" class="room-pill" id="room-badge" onclick="switchPokerRoom()" style="cursor:pointer;" title="Click to switch rooms">🚪 ROOM: VIP1</button>
       <span class="sync-pill" id="sync-badge">● Shared Wallet Ready</span>
     </div>
     <div class="top-controls">
@@ -404,7 +404,8 @@
         <div class="pot-display">💰 Live Table Action: <span id="table-pot">0</span> 🪙</div>
         <div class="game-tabs">
           <button type="button" id="tab-bj" class="tab-btn active" onclick="switchCasinoGame('blackjack')">🂡 Multiplayer Blackjack (1–5)</button>
-          <button type="button" id="tab-holdem" class="tab-btn" onclick="switchCasinoGame('holdem')">🃏 Texas Hold'em (2–6)</button>
+          <button type="button" id="tab-holdem" class="tab-btn" onclick="switchCasinoGame('holdem')">🃏 Texas Hold'em (2–6)</button> 
+          <button type="button" id="tab-draw7" class="tab-btn" onclick="switchCasinoGame('draw7')">🎴 7-Card Draw (2–6)</button>
         </div>
       </div>
 
@@ -442,13 +443,32 @@
         </div>
       </section>
 
-      <section id="view-holdem" class="casino-table holdem-felt" style="display:none;">
+      <section id="view-holdem" class="casino-table holdem-felt" style="display:none;"> 
         <div class="table-header">
           <div class="table-title">🃏 No-Limit Texas Hold'em • Blinds 50 / 100 🪙</div>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-dark" onclick="fillHoldemBots()">🤖 Fill Table Bots</button>
             <button type="button" class="btn btn-gold" onclick="startHoldemHand()">🔥 Deal Hold'em Hand</button>
-          </div>
+          </div> 
+          <section id="view-draw7" class="casino-table holdem-felt" style="display:none;">
+     <div class="table-header">
+       <div class="table-title">🎴 7-Card Draw Poker • Ante 100 🪙 (Click Your Cards to HOLD, Then Draw!)</div>
+       <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+         <button type="button" class="btn btn-dark" onclick="fillDraw7Bots()">🤖 Fill Table Bots</button>
+         <button type="button" class="btn btn-gold" onclick="startDraw7Hand()">🎴 Deal 7-Card Draw</button>
+       </div>
+     </div>
+
+     <div class="seats-grid-6" id="draw7-seats-grid"></div>
+
+     <div class="action-bar">
+       <div class="status-text" id="draw7-status">Sit at any seat (1–6) and click "Deal 7-Card Draw"!</div>
+       <div style="display:flex; gap:8px;">
+         <button type="button" id="btn-d7-draw" class="btn btn-emerald" onclick="executeDraw7Swap()" disabled>🔄 Draw Unheld Cards</button>
+         <button type="button" id="btn-d7-stand" class="btn btn-gold" onclick="executeDraw7Swap(true)" disabled>✋ Stand Pat</button>
+       </div>
+     </div>
+   </section>
         </div>
 
         <div class="dealer-zone">
@@ -1278,7 +1298,197 @@
         return '<div class="game-box ' + (idx === pkTurnIdx && pkStreet !== 'WAITING' && pkStreet !== 'SHOWDOWN' ? 'active-turn' : '') + '"><div class="box-header">' + s.name + '</div><div class="card-row">' + s.hand.map(c => renderCardHTML(c, hideCards)).join('') + '</div><div class="score-pill">' + s.status + '</div></div>';
       }).join('');
     }
+    // ==========================================
+    // 7. ROOM SWITCHER, FACE-TO-FACE TABLE CAMS & 7-CARD DRAW
+    // ==========================================
+    document.getElementById('room-badge').textContent = '🚪 ROOM: ' + ROOM_CODE;
 
+    function switchPokerRoom() {
+      const next = prompt('Enter Room Code to switch (e.g. VIP1, TAKE10, POKER1):', ROOM_CODE);
+      if (next && next.trim()) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', next.trim().toUpperCase());
+        window.location.href = url.toString();
+      }
+    }
+
+    function getSeatVideoHTML(seat) {
+      if (!seat || seat.isBot) return '';
+      const stream = seat.isMe ? (camOn ? localMediaStream : null) : (seat.id ? remoteMediaStreams[seat.id] : null);
+      if (!stream || stream.getVideoTracks().length === 0) return '';
+      const sid = seat.isMe ? myUserId : seat.id;
+      return '<video autoplay playsinline webkit-playsinline ' + (seat.isMe ? 'muted' : '') + ' data-table-cam="' + sid + '" style="width:100%; height:56px; object-fit:cover; border-radius:8px; margin-bottom:5px; background:#000; border:1px solid #f59e0b;"></video>';
+    }
+
+    function attachTableVideos() {
+      document.querySelectorAll('video[data-table-cam]').forEach((vid) => {
+        const sid = vid.getAttribute('data-table-cam');
+        const st = sid === myUserId ? localMediaStream : remoteMediaStreams[sid];
+        if (st && vid.srcObject !== st) vid.srcObject = st;
+      });
+    }
+
+    const origRenderBjSeats = renderBjSeats;
+    renderBjSeats = function() {
+      origRenderBjSeats();
+      const boxes = document.querySelectorAll('#bj-seats-grid .game-box');
+      bjSeats.forEach((seat, idx) => {
+        if (seat && boxes[idx]) {
+          const vHtml = getSeatVideoHTML(seat);
+          if (vHtml) boxes[idx].insertAdjacentHTML('afterbegin', vHtml);
+        }
+      });
+      attachTableVideos();
+    };
+
+    const origRenderHoldemSeats = renderHoldemSeats;
+    renderHoldemSeats = function() {
+      origRenderHoldemSeats();
+      const boxes = document.querySelectorAll('#holdem-seats-grid .game-box');
+      pkSeats.forEach((seat, idx) => {
+        if (seat && boxes[idx]) {
+          const vHtml = getSeatVideoHTML(seat);
+          if (vHtml) boxes[idx].insertAdjacentHTML('afterbegin', vHtml);
+        }
+      });
+      attachTableVideos();
+    };
+
+    const origPokerRenderStage = renderStage;
+    renderStage = function() {
+      origPokerRenderStage();
+      renderBjSeats();
+      renderHoldemSeats();
+      renderDraw7Seats();
+    };
+
+    const origSwitchCasinoGame = switchCasinoGame;
+    switchCasinoGame = function(game) {
+      origSwitchCasinoGame(game);
+      const tabD7 = document.getElementById('tab-draw7');
+      const viewD7 = document.getElementById('view-draw7');
+      if (tabD7) tabD7.classList.toggle('active', game === 'draw7');
+      if (viewD7) viewD7.style.display = game === 'draw7' ? 'block' : 'none';
+    };
+
+    // 7-CARD DRAW ENGINE
+    let d7Deck = [], d7Pot = 0, d7Phase = 'WAITING';
+    const d7Seats = [
+      { name: myName, isBot: false, isMe: true, hand: [], held: [], status: 'Seated' },
+      null, null, null, null, null
+    ];
+
+    function claimDraw7Seat(idx) {
+      if (d7Phase === 'DRAWING') return;
+      const cur = d7Seats[idx];
+      if (cur && cur.isMe) { d7Seats[idx] = null; renderDraw7Seats(); return; }
+      if (cur) return;
+      d7Seats.forEach((s, i) => { if (s && s.isMe) d7Seats[i] = null; });
+      d7Seats[idx] = { name: myName, isBot: false, isMe: true, hand: [], held: [], status: 'Seated' };
+      renderDraw7Seats();
+    }
+
+    function fillDraw7Bots() {
+      const names = ['DrawKing', 'StudQueen', 'CardShark', 'RiverAce', 'VegasSlim'];
+      let b = 0;
+      for (let i = 0; i < 6; i++) {
+        if (!d7Seats[i]) {
+          d7Seats[i] = { name: names[b++ % names.length] + ' (Bot)', isBot: true, isMe: false, hand: [], held: [], status: 'Ready' };
+        }
+      }
+      logFeed('🤖 Bots filled the open 7-Card Draw seats!', true);
+      renderDraw7Seats();
+    }
+
+    function startDraw7Hand() {
+      if (d7Seats.filter(Boolean).length < 2) fillDraw7Bots();
+      d7Deck = buildDeck(1);
+      d7Pot = 0;
+      d7Phase = 'DRAWING';
+      const ante = 100;
+
+      d7Seats.forEach((s) => {
+        if (!s) return;
+        s.hand = [];
+        for (let k = 0; k < 7; k++) s.hand.push(d7Deck.pop());
+        s.held = [false, false, false, false, false, false, false];
+        if (s.isMe && myCoins >= ante) { myCoins -= ante; updateCoinUI(); }
+        d7Pot += ante;
+        s.status = 'Select Cards to Hold';
+      });
+
+      document.getElementById('table-pot').textContent = d7Pot.toLocaleString();
+      document.getElementById('draw7-status').textContent = '🎴 Click any of your 7 cards to HOLD them, then click "Draw Unheld Cards"!';
+      document.getElementById('btn-d7-draw').disabled = false;
+      document.getElementById('btn-d7-stand').disabled = false;
+      logFeed('🎴 7-Card Draw dealt! Pot: <strong>' + d7Pot.toLocaleString() + ' 🪙</strong>', true);
+      renderDraw7Seats();
+    }
+
+    function toggleDraw7Hold(cardIdx) {
+      if (d7Phase !== 'DRAWING') return;
+      const me = d7Seats.find((s) => s && s.isMe);
+      if (!me) return;
+      me.held[cardIdx] = !me.held[cardIdx];
+      renderDraw7Seats();
+    }
+
+    function executeDraw7Swap(standPat = false) {
+      if (d7Phase !== 'DRAWING') return;
+      d7Phase = 'SHOWDOWN';
+      document.getElementById('btn-d7-draw').disabled = true;
+      document.getElementById('btn-d7-stand').disabled = true;
+
+      let winner = null, best = { rank: -1, tie: -1, label: 'High Card' };
+      d7Seats.forEach((s) => {
+        if (!s) return;
+        if (s.isMe && !standPat) {
+          for (let i = 0; i < 7; i++) {
+            if (!s.held[i] && d7Deck.length) s.hand[i] = d7Deck.pop();
+          }
+        } else if (s.isBot) {
+          const sorted = s.hand.slice().sort((a, b) => b.pk - a.pk);
+          s.hand = sorted.slice(0, 4).concat([d7Deck.pop(), d7Deck.pop(), d7Deck.pop()]);
+        }
+        const ev = score7Cards(s.hand);
+        s.status = ev.label;
+        if (ev.rank > best.rank || (ev.rank === best.rank && ev.tie > best.tie)) {
+          best = ev;
+          winner = s;
+        }
+      });
+
+      if (winner) {
+        winner.status = '🏆 ' + best.label + ' (+' + d7Pot + ' 🪙)';
+        if (winner.isMe) { myCoins += d7Pot; updateCoinUI(); }
+        document.getElementById('draw7-status').textContent = '🏆 ' + winner.name + ' wins ' + d7Pot.toLocaleString() + ' 🪙 with ' + best.label + '!';
+        logFeed('🎴 <strong>' + winner.name + '</strong> won the <strong>' + d7Pot.toLocaleString() + ' 🪙</strong> 7-Card Draw pot with <strong>' + best.label + '</strong>!', true);
+        if (winner.isMe) {
+          triggerPokerSplash('royal', '7-CARD DRAW WINNER!', best.label.toUpperCase() + '!', myName + ' scooped ' + d7Pot.toLocaleString() + ' Coins!');
+        }
+      }
+      renderDraw7Seats();
+    }
+
+    function renderDraw7Seats() {
+      if (d7Seats[0] && d7Seats[0].isMe) d7Seats[0].name = myName;
+      const grid = document.getElementById('draw7-seats-grid');
+      if (!grid) return;
+      grid.innerHTML = d7Seats.map((s, idx) => {
+        if (!s) {
+          return '<div class="game-box"><div class="box-header">Seat ' + (idx + 1) + '</div><div style="padding:14px 0;"><button type="button" class="btn btn-dark" onclick="claimDraw7Seat(' + idx + ')">+ Sit Here</button></div><div class="score-pill">Open Seat</div></div>';
+        }
+        const hideCards = s.isBot && d7Phase !== 'SHOWDOWN';
+        const cardsHtml = s.hand.map((c, cIdx) => {
+          if (hideCards) return renderCardHTML(c, true);
+          const isHeld = s.isMe && s.held[cIdx] && d7Phase === 'DRAWING';
+          return '<div onclick="' + (s.isMe ? 'toggleDraw7Hold(' + cIdx + ')' : '') + '" style="cursor:' + (s.isMe ? 'pointer' : 'default') + '; transform:' + (isHeld ? 'translateY(-6px)' : 'none') + '; outline:' + (isHeld ? '2px solid #10b981' : 'none') + '; border-radius:7px;">' + renderCardHTML(c, false) + '</div>';
+        }).join('');
+        return '<div class="game-box">' + getSeatVideoHTML(s) + '<div class="box-header">' + s.name + '</div><div class="card-row" style="gap:3px;">' + cardsHtml + '</div><div class="score-pill">' + s.status + '</div></div>';
+      }).join('');
+      attachTableVideos();
+    }
+    renderDraw7Seats();
     updateCoinUI(false);
     renderStage();
     renderBjSeats();
