@@ -522,7 +522,7 @@
     let myUserId = sessionStorage.getItem('t10p_uid') || ('u_' + Math.random().toString(36).slice(2, 10));
     sessionStorage.setItem('t10p_uid', myUserId);
 
-    let myName = localStorage.getItem('take10_stage_name') || localStorage.getItem('t10p_name') || 'MoHLuv';
+    let myName = localStorage.getItem('take10_stage_name') || localStorage.getItem('t10p_name') || ('Guest_' + Math.floor(1000 + Math.random() * 9000));
     let myCoins = Number(localStorage.getItem('take10_coins') || localStorage.getItem('t10p_coins') || 5000);
     let splashStep = 0;
 
