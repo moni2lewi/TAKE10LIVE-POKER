@@ -483,7 +483,9 @@
           <div style="display:flex; gap:8px;">
             <button type="button" id="btn-pk-fold" class="btn btn-crimson" onclick="playerHoldemAction('FOLD')" disabled>❌ Fold</button>
             <button type="button" id="btn-pk-call" class="btn btn-emerald" onclick="playerHoldemAction('CALL')" disabled>✅ Check / Call</button>
-            <button type="button" id="btn-pk-raise" class="btn btn-gold" onclick="playerHoldemAction('RAISE')" disabled>🚀 Raise +200 🪙</button>
+            <button type="button" id="btn-pk-raise" class="btn btn-gold" onclick="playerHoldemAction('RAISE')" disabled>🚀 Raise +200 🪙</button> 
+            <button type="button" class="btn btn-dark" onclick="resetAllPokerTables()">🔄 Reset Table</button> 
+            <button type="button" class="btn btn-dark" onclick="togglePokerGuide()">📖 How to Play</button>
           </div>
         </div>
       </section>
@@ -1487,7 +1489,169 @@
         return '<div class="game-box">' + getSeatVideoHTML(s) + '<div class="box-header">' + s.name + '</div><div class="card-row" style="gap:3px;">' + cardsHtml + '</div><div class="score-pill">' + s.status + '</div></div>';
       }).join('');
       attachTableVideos();
+    } 
+    // ==========================================
+    // 7. CENTER HOST CAM POD, HOW-TO-PLAY, LEAVE/RESET & UNIVERSAL STORE FX
+    // ==========================================
+    (function injectPokerUpgrades() {
+      // 1. Center VIP Host Cam Pod right inside the felt dealer zone
+      const dealerZone = document.querySelector('.dealer-zone');
+      if (dealerZone && !document.getElementById('center-host-cam-pod')) {
+        const pod = document.createElement('div');
+        pod.id = 'center-host-cam-pod';
+        pod.style.cssText = 'margin:0 auto 10px; width:150px; height:96px; border-radius:14px; border:2px solid #f59e0b; background:#090d16; overflow:hidden; position:relative; display:flex; align-items:center; justify-content:center; box-shadow:0 0 22px rgba(245,158,11,0.45);';
+        pod.innerHTML = '<div id="center-host-cam-slot" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:900; color:#fde68a; text-align:center; padding:6px;">👑 VIP Host Cam<br><span style="font-size:0.68rem; color:#94a3b8;">Claim Host Throne</span></div>';
+        dealerZone.insertBefore(pod, dealerZone.firstChild);
+      }
+
+      // 2. Collapsible Short How-to-Play Guide
+      const section = dealerZone ? dealerZone.parentElement : null;
+      if (section && !document.getElementById('poker-howto-drawer')) {
+        const guide = document.createElement('div');
+        guide.id = 'poker-howto-drawer';
+        guide.style.cssText = 'display:none; background:rgba(15,23,42,0.95); border:1px solid #f59e0b; border-radius:12px; padding:12px 16px; margin-bottom:12px; font-size:0.82rem; color:#e2e8f0; line-height:1.5;';
+        guide.innerHTML =
+          '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+            '<strong style="color:#fde68a;">📖 Quick Rules — All 3 Card Rooms</strong>' +
+            '<button type="button" class="btn btn-dark" style="padding:2px 8px; font-size:0.72rem;" onclick="togglePokerGuide()">✕ Close</button>' +
+          '</div>' +
+          '<div>• <strong>Texas Hold\'em:</strong> Click <em>Sit Here</em>, then hit <em>Deal Hold\'em Hand</em>. Make your best 5-card hand using your 2 hole cards + 5 community cards (Fold, Check/Call, or Raise +200).</div>' +
+          '<div>• <strong>Multiplayer Blackjack:</strong> Beat the Dealer to 21 without busting. Hit for another card, Stand to hold, or Double Down on your opening two cards.</div>' +
+          '<div>• <strong>7-Card Draw:</strong> Get 7 cards, click the cards you want to <em>HOLD</em>, and click <em>Draw Replacement Cards</em> for your final showdown hand!</div>';
+        section.insertBefore(guide, dealerZone);
+      }
+    })();
+
+    function togglePokerGuide() {
+      const g = document.getElementById('poker-howto-drawer');
+      if (g) g.style.display = g.style.display === 'none' ? 'block' : 'none';
     }
+
+    // Keep Center Host Cam synced with Stage Seat 0 (VIP Host Throne)
+    function syncCenterHostCam() {
+      const slot = document.getElementById('center-host-cam-slot');
+      if (!slot || typeof stageSeats === 'undefined') return;
+      const host = stageSeats[0];
+      if (!host) {
+        slot.innerHTML = '👑 VIP Host Cam<br><span style="font-size:0.68rem; color:#94a3b8;">Claim Host Throne</span>';
+        return;
+      }
+      const isMe = host.id === myUserId;
+      const stream = isMe ? (typeof localMediaStream !== 'undefined' && camOn ? localMediaStream : null) : (typeof remoteMediaStreams !== 'undefined' ? remoteMediaStreams[host.id] : null);
+      if (stream && stream.getVideoTracks().length > 0) {
+        let vid = slot.querySelector('video');
+        if (!vid) {
+          slot.innerHTML = '';
+          vid = document.createElement('video');
+          vid.autoplay = true;
+          vid.playsInline = true;
+          vid.setAttribute('webkit-playsinline', 'true');
+          vid.style.cssText = 'width:100%; height:100%; object-fit:cover;';
+          slot.appendChild(vid);
+        }
+        vid.muted = isMe;
+        if (vid.srcObject !== stream) vid.srcObject = stream;
+      } else {
+        slot.innerHTML = '👑 <strong>' + host.name + '</strong><br><span style="font-size:0.68rem; color:#6ee7b7;">Host Live Mic</span>';
+      }
+    }
+
+    if (typeof renderStage === 'function') {
+      const _origPokerRenderStage = renderStage;
+      renderStage = function() {
+        _origPokerRenderStage();
+        syncCenterHostCam();
+      };
+    }
+
+    // 3. Allow Leave Table anytime & Reset Table across Hold'em, Blackjack & 7-Card Draw
+    function resetAllPokerTables() {
+      pkDeck = []; pkBoard = []; pkStreet = 'WAITING'; pkPot = 0; pkTurnIdx = -1;
+      for (let i = 0; i < pkSeats.length; i++) {
+        if (pkSeats[i]) {
+          if (pkSeats[i].isBot) pkSeats[i] = null;
+          else { pkSeats[i].hand = []; pkSeats[i].folded = false; pkSeats[i].bet = 0; pkSeats[i].status = 'Seated'; }
+        }
+      }
+      const potEl = document.getElementById('table-pot');
+      if (potEl) potEl.textContent = '0';
+      const stEl = document.getElementById('holdem-street');
+      if (stEl) stEl.textContent = 'PRE-FLOP';
+      const statusEl = document.getElementById('holdem-status');
+      if (statusEl) statusEl.textContent = 'Table reset — Sit at any seat (1–6) and click "Deal Hold\'em Hand"!';
+      if (typeof renderHoldemBoard === 'function') renderHoldemBoard();
+      if (typeof renderHoldemSeats === 'function') renderHoldemSeats();
+
+      if (typeof bjSeats !== 'undefined') {
+        for (let i = 0; i < bjSeats.length; i++) {
+          if (bjSeats[i] && bjSeats[i].isBot) bjSeats[i] = null;
+        }
+        if (typeof renderBjSeats === 'function') renderBjSeats();
+      }
+      if (typeof d7Seats !== 'undefined') {
+        for (let i = 0; i < d7Seats.length; i++) {
+          if (d7Seats[i] && d7Seats[i].isBot) d7Seats[i] = null;
+        }
+        if (typeof renderDraw7Seats === 'function') renderDraw7Seats();
+      }
+      if (typeof logFeed === 'function') logFeed('🔄 <b>Table Reset</b> — Ready for a fresh hand!', true);
+    }
+
+    // 4. Universal Gifts, Sabotages & Trash-Talk FX across ALL 3 Poker/Card Games
+    function triggerUniversalPokerFx({ itemName, sender }) {
+      const label = String(itemName || '');
+      if (typeof logFeed === 'function') logFeed('✨ <b>' + sender + ': ' + label + '</b>', true);
+      const pop = document.createElement('div');
+      pop.style.cssText = 'position:fixed; top:38%; left:50%; transform:translate(-50%,-50%) scale(0.8); background:radial-gradient(circle at top,#1e1b4b,#090d16); border:3px solid #f59e0b; border-radius:18px; padding:18px 28px; text-align:center; z-index:99999; box-shadow:0 0 40px rgba(245,158,11,0.75); pointer-events:none; transition:all 0.25s ease-out;';
+      pop.innerHTML = '<div style="font-size:1.45rem; font-weight:950; color:#fde68a;">' + sender + ': ' + label + '</div>';
+      document.body.appendChild(pop);
+      requestAnimationFrame(() => { pop.style.transform = 'translate(-50%,-50%) scale(1)'; });
+      setTimeout(() => { pop.style.opacity = '0'; }, 2200);
+      setTimeout(() => pop.remove(), 2550);
+
+      const targets = document.querySelectorAll('.dealer-zone, #holdem-seats-grid, #bj-seats-grid, #d7-seats-grid');
+      if (label.includes('Freeze')) {
+        targets.forEach((el) => (el.style.filter = 'hue-rotate(165deg) brightness(1.15)'));
+        setTimeout(() => targets.forEach((el) => (el.style.filter = '')), 3000);
+      } else if (label.includes('Smoke')) {
+        targets.forEach((el) => (el.style.filter = 'blur(3px) opacity(0.8)'));
+        setTimeout(() => targets.forEach((el) => (el.style.filter = '')), 2500);
+      } else if (label.includes('Blackout')) {
+        targets.forEach((el) => (el.style.filter = 'brightness(0.18)'));
+        setTimeout(() => targets.forEach((el) => (el.style.filter = '')), 2000);
+      } else if (label.includes('Shake') || label.includes('Earthquake')) {
+        targets.forEach((el) => (el.style.transform = 'translateX(6px)'));
+        setTimeout(() => targets.forEach((el) => (el.style.transform = 'translateX(-6px)')), 90);
+        setTimeout(() => targets.forEach((el) => (el.style.transform = '')), 220);
+      } else if (label.includes('Rain') || label.includes('Champagne') || label.includes('Applause') || label.includes('Crown')) {
+        const icon = label.includes('Champagne') ? '🥂' : (label.includes('Applause') ? '👏' : (label.includes('Crown') ? '👑' : '🪙'));
+        for (let k = 0; k < 24; k++) {
+          const drop = document.createElement('div');
+          drop.textContent = icon;
+          drop.style.cssText = 'position:fixed; top:-40px; left:' + (Math.random() * 94) + 'vw; font-size:2rem; z-index:99999; pointer-events:none; transition:transform 2s linear, opacity 2.2s ease;';
+          document.body.appendChild(drop);
+          setTimeout(() => { drop.style.transform = 'translateY(110vh) rotate(360deg)'; drop.style.opacity = '0'; }, 20 + k * 35);
+          setTimeout(() => drop.remove(), 2400);
+        }
+      }
+    }
+
+    // Hook existing store buttons into triggerUniversalPokerFx + Supabase broadcast
+    window.sendCatalogItem = function(itemName, cost) {
+      if (typeof myCoins !== 'undefined' && myCoins < cost) {
+        if (typeof logFeed === 'function') logFeed('⚠️ Not enough Coins!', true);
+        return;
+      }
+      if (typeof myCoins !== 'undefined') { myCoins -= cost; if (typeof updateCoinUI === 'function') updateCoinUI(); }
+      const modal = document.getElementById('store-modal');
+      if (modal) modal.style.display = 'none';
+      const payload = { itemName, sender: typeof myName !== 'undefined' ? myName : 'VIP Player' };
+      triggerUniversalPokerFx(payload);
+      if (typeof roomChannel !== 'undefined' && roomChannel) {
+        roomChannel.send({ type: 'broadcast', event: 'poker_fx', payload });
+      }
+    };
+    window.sendExpressionPack = window.sendCatalogItem;
     renderDraw7Seats();
     updateCoinUI(false);
     renderStage();
