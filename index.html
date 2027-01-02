@@ -727,10 +727,7 @@
     let micOn = false;
     const remoteMediaStreams = {};
 
-    const stageSeats = new Array(
-      { id: myUserId, role: 'VIP Host Throne', name: myName, icon: '👑' },
-      null, null, null, null, null
-    );
+    const stageSeats = [null, null, null, null, null, null];
 
     function loadLivekitSdk() {
       if (window.LivekitClient) return Promise.resolve(true);
@@ -938,10 +935,7 @@
     }
 
     let bjDeck = new Array(), dealerHand = new Array(), dealerHidden = true, bjPhase = 'WAITING', activeBoxIdx = -1;
-    const bjSeats = new Array(
-      { name: myName, isBot: false, isMe: true, bet: 250, hand: new Array(), done: false, status: 'Seated' },
-      null, null, null, null
-    );
+    const bjSeats = [null, null, null, null, null];
 
     function calcBjTotal(hand) {
       let total = 0, aces = 0;
